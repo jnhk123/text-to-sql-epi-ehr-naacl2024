@@ -1,3 +1,36 @@
+"""
+SQL Post-Processor: 플레이스홀더를 실제 의료 코드로 치환
+=============================================================
+
+이 모듈은 LLM이 생성한 SQL 템플릿을 실행 가능한 SQL로 변환합니다.
+
+핵심 개념:
+-----------
+1. **Placeholder Pattern (플레이스홀더 패턴)**:
+   - LLM 출력: `WHERE condition_concept_id IN ([condition@diabetes])`
+   - 치환 후: `WHERE condition_concept_id IN (201826,443238)`
+   - 패턴: `[엔티티타입@용어명]`
+
+2. **의료 코드 체계**:
+   - SNOMED CT: 질환 (예: diabetes → 201826)
+   - RxNorm: 약물 (예: metformin → 1234567)
+   - CPT4: 시술 (예: blood test → 12345)
+   - ICD-9/10: 진단 코드 (역학 연구용)
+
+3. **왜 플레이스홀더를 사용하나?**:
+   - LLM이 SNOMED 코드를 외우기 어려움 (수십만 개)
+   - 자연어로 SQL 구조만 생성
+   - 별도 검색 시스템(임베딩)으로 정확한 코드 매핑
+
+작동 방식:
+----------
+1. SQL에서 정규표현식으로 플레이스홀더 찾기
+2. 각 플레이스홀더의 용어를 MedCodingOnto에 검색
+3. 임베딩 유사도로 가장 관련된 코드 추출
+4. 플레이스홀더를 코드로 치환
+5. 최종 실행 가능한 SQL 반환
+"""
+
 import asyncio
 import logging
 import re
@@ -5,18 +38,40 @@ import re
 
 logger = logging.getLogger(__name__)
 
-ICD_VOCABULARIES = ["ICD10CM", "ICD9CM"]
-SNOMED_VOCABULARIES = ["SNOMED"]
+# 의료 코드 체계 상수
+ICD_VOCABULARIES = ["ICD10CM", "ICD9CM"]  # ICD 진단 코드
+SNOMED_VOCABULARIES = ["SNOMED"]  # SNOMED 임상 용어
 
 
 class MedicalSQLProcessor:
+    """
+    SQL 후처리 프로세서
+
+    역할:
+    -----
+    - SQL 플레이스홀더 파싱
+    - 의료 용어 → 코드 변환
+    - SQL 실행 가능성 검증
+    - 재시도 로직 (LLM이 실수한 경우)
+
+    저장 데이터:
+    -----------
+    - condition/drug/procedure/measurement: 치환된 코드 기록
+    - concept_not_found: 매핑 실패한 용어 (디버깅용)
+    """
     def __init__(self, assistant=None):
+        """
+        Parameters:
+        -----------
+        assistant: SQL 재생성용 LLM Assistant (오류 시 재시도)
+        """
         self.assistant = assistant
-        self.condition = []
-        self.procedure = []
-        self.drug = []
-        self.measurement = []
-        self.concept_not_found = []
+        # 각 엔티티 타입별로 치환된 코드 저장
+        self.condition = []  # 질환
+        self.procedure = []  # 시술
+        self.drug = []  # 약물
+        self.measurement = []  # 측정/검사
+        self.concept_not_found = []  # 매핑 실패 기록
 
     async def get_replacement_value(self, entity, name, medcodeonto=None):
         entity_to_domain_id = {

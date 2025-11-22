@@ -1,3 +1,46 @@
+"""
+Prediction Pipeline: Text-to-SQL 전체 파이프라인
+================================================
+
+이 스크립트는 전체 시스템을 통합하여 질문 → SQL → 실행 → 답변까지 처리합니다.
+
+전체 흐름 (End-to-End):
+-----------------------
+1. **Entity Masking** (엔티티 마스킹):
+   - 질문: "How many patients with diabetes?"
+   - 마스킹: "How many patients with CONDITION?"
+   - 목적: 더 일반화된 패턴 검색
+
+2. **RAG Retrieval** (검색):
+   - 마스킹된 질문을 임베딩으로 변환
+   - 코사인 유사도로 유사 예제 2개 검색
+   - 예제 + 시스템 프롬프트 조합
+
+3. **SQL Generation** (생성):
+   - LLM(GPT-4)에 프롬프트 전송
+   - 플레이스홀더 포함 SQL 템플릿 생성
+   - 예: `WHERE condition_concept_id IN ([condition@diabetes])`
+
+4. **Medical Coding** (의료 코딩, 선택사항):
+   - 플레이스홀더를 실제 SNOMED 코드로 치환
+   - 임베딩으로 diabetes → 201826,443238
+   - 실행 가능한 SQL 완성
+
+5. **SQL Execution** (실행, 선택사항):
+   - Snowflake 데이터베이스에서 쿼리 실행
+   - 결과를 DataFrame으로 반환
+
+6. **Answer Generation** (답변 생성):
+   - SQL 결과를 자연어로 변환
+   - 사용자 친화적 답변 생성
+
+주요 옵션:
+----------
+- --med_coding: 의료 코딩 활성화 (플레이스홀더 치환)
+- --use_db: 데이터베이스 실행 활성화
+- --question: 사용자 질문
+"""
+
 import sys
 import asyncio
 from dotenv import load_dotenv
@@ -26,6 +69,20 @@ async def end2end_pred_pipeline_ds(
     input_question, main_path_rag, querylib_file_rag, log_folder, med_coding=False, use_db=False,
         medcodeonto_file=None
 ):
+    """
+    전체 파이프라인 실행 함수
+
+    Parameters:
+    -----------
+    input_question: 사용자의 자연어 질문
+    med_coding: True면 플레이스홀더를 SNOMED 코드로 치환
+    use_db: True면 Snowflake에서 실제 실행
+    medcodeonto_file: 의료 온톨로지 파일 경로
+
+    Returns:
+    --------
+    None (결과는 콘솔에 출력)
+    """
 
     print(f"Use medical coding: {med_coding}")
 

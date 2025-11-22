@@ -1,3 +1,36 @@
+"""
+Prompts: 프롬프트 엔지니어링 컬렉션
+====================================
+
+이 모듈은 LLM에게 제공할 프롬프트들을 정의합니다.
+
+프롬프트 엔지니어링 이론:
+------------------------
+1. **명확한 역할 정의**: "You are a data analyst..."
+   - LLM에게 구체적인 페르소나 부여
+   - 도메인 지식 활성화
+
+2. **상세한 지침**: 17개 규칙
+   - 모호함 제거
+   - 일관된 출력 형식
+   - 흔한 실수 예방
+
+3. **Few-shot Examples**: RAG로 동적 삽입
+   - 유사한 예제 2개 제공
+   - "You might find these example queries helpful:"
+
+4. **출력 형식 제약**: "Return SQL ONLY within ```sql ``` code block"
+   - 파싱 가능한 형식
+   - 불필요한 설명 제거
+
+프롬프트 구조:
+-------------
+- Introduction: 역할 정의
+- Instructions: 상세 규칙 (1~17)
+- Question: 사용자 질문
+- Examples (RAG): 유사 질문-SQL 쌍 2개
+"""
+
 prompt_gpt = """
 # Introduction:
 You are a data analyst for a pharmaceutical company. You help colleagues by answering questions about patients and diseases using real-world data like claims and electronic medical records. You are well-versed in the OHDSI world and the OMOP CDM.
